@@ -1,28 +1,24 @@
-# ===== Build stage =====
-FROM eclipse-temurin:21-jdk AS build
+# syntax=docker/dockerfile:1
+FROM eclipse-temurin:17-jdk AS build
 WORKDIR /app
 
-# Copia wrapper y POM primero para aprovechar cache
-COPY .mvn .mvn
+# Copia primero el wrapper y el POM para cachear dependencias
+COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 
-# Descarga dependencias (sin tests) para cachear
+# 🔧 Dar permisos y convertir CRLF -> LF por si el repo se tocó en Windows
+RUN chmod +x mvnw && sed -i 's/\r$//' mvnw
+
+# Baja dependencias para cache
 RUN ./mvnw -q -DskipTests dependency:go-offline
 
-# Copia el resto del código
+# Copia el código y compila
 COPY src ./src
-
-# Empaqueta (sin tests)
 RUN ./mvnw -q -DskipTests package
 
-# ===== Run stage =====
-FROM eclipse-temurin:21-jre AS run
+# Imagen final más ligera
+FROM eclipse-temurin:17-jre
 WORKDIR /app
-
-# Copia el jar generado
 COPY --from=build /app/target/*.jar app.jar
-
-# Render te asigna un puerto en $PORT. Forzamos Spring a usarlo.
-ENV JAVA_OPTS=""
 EXPOSE 8080
-CMD ["sh", "-c", "java $JAVA_OPTS -Dserver.port=${PORT:-8080} -jar app.jar"]
+ENTRYPOINT ["java","-jar","/app/app.jar"]
